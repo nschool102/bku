@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup GAS &amp; GitHub</title>
+<style>
+  /* ===== STYLE ===== */
+  :root{--nen:#f6f7f9;--the:#fff;--chu:#1f2430;--phu:#6b7280;--vien:#d9dde5;--chinh:#2563eb}
+  @media (prefers-color-scheme:dark){:root{--nen:#14171d;--the:#1d222b;--chu:#e6e9ef;--phu:#9aa3b2;--vien:#323946;--chinh:#6b9cff}}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px system-ui,sans-serif;background:var(--nen);color:var(--chu)}
+  .khung{max-width:1000px;margin:0 auto;padding:20px}
+  h1{font-size:20px;margin:0 0 14px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tab{flex:1;padding:10px;border:1px solid var(--vien);background:var(--the);color:var(--chu);border-radius:8px;cursor:pointer}
+  .tab.on{background:var(--chinh);color:#fff;border-color:var(--chinh)}
+  .the{background:var(--the);border:1px solid var(--vien);border-radius:10px;padding:16px}
+  label{display:block;margin:12px 0 4px;font-weight:600}
+  input[type=text],input[type=password]{width:100%;padding:9px;border:1px solid var(--vien);border-radius:6px;background:var(--nen);color:var(--chu)}
+  button.nut{padding:9px 16px;border:0;border-radius:6px;background:var(--chinh);color:#fff;cursor:pointer;margin:12px 8px 0 0}
+  button.nut.phu{background:transparent;color:var(--chinh);border:1px solid var(--chinh)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .ghi{color:var(--phu);font-size:13px;margin-top:4px}
+  #nhatKy{margin-top:14px;background:var(--nen);border:1px solid var(--vien);border-radius:8px;padding:10px;height:220px;overflow:auto;font:12.5px ui-monospace,monospace;white-space:pre-wrap}
+  .ok{color:#16a34a}.loi{color:#dc2626}
+  .an{display:none}
+  progress{width:100%;margin-top:10px}
+    .bo{display:grid;grid-template-columns:1fr 1.6fr 1.3fr auto auto;gap:6px;margin-bottom:6px;align-items:center}
+  .bo button{padding:8px 12px;border:1px solid var(--chinh);border-radius:6px;background:transparent;color:var(--chinh);cursor:pointer}
+  .bo button.bk{background:var(--chinh);color:#fff}
+  @media(max-width:700px){.bo{grid-template-columns:1fr 1fr}.bo input{grid-column:span 2}}
+  select{padding:9px;border:1px solid var(--vien);border-radius:6px;background:var(--nen);color:var(--chu)}
+</style>
+</head>
+<body>
+<div class="khung">
+  <h1>Backup Google Apps Script &amp; GitHub</h1>
+  <!-- ===== THANH TÀI KHOẢN GOOGLE ===== -->
+  <div class="the" style="margin-bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <span>Tài khoản Google:</span>
+    <select id="chonTK" style="flex:1;min-width:180px"></select>
+    <button class="nut phu" id="nutDoiTK" style="margin:0">Đổi tài khoản</button>
+    <button class="nut phu" id="nutXoaTK" style="margin:0">Xoá</button>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-t="t1">1. Backup GAS</button>
+    <button class="tab" data-t="t2">2. Backup GitHub</button>
+    <button class="tab" data-t="t3">3. Cấu hình</button>
+  </div>
+
+  <!-- ===== TAB 1: BACKUP / RESTORE GAS (10 BỘ) ===== -->
+  <div class="the" id="t1">
+    <div class="ghi" style="margin:0 0 10px">Bộ nào để trống Project ID hoặc Email sẽ bị bỏ qua. Tên để trống sẽ tự lấy từ tên project trên server sau lần backup đầu.</div>
+    <div id="luoiBo"></div>
+    <button class="nut" id="nutBackupAll">Backup tất cả</button>
+    <button class="nut phu" id="nutRestoreAll">Restore tất cả</button>
+  </div>
+
+  <!-- ===== TAB 2: BACKUP GITHUB ===== -->
+  <div class="the an" id="t2">
+    <p style="margin:0">Tải toàn bộ repo của tài khoản (file .zip từng repo) về thư mục local.</p>
+    <div class="ghi">Dùng token và tuỳ chọn ở tab Cấu hình.</div>
+    <button class="nut" id="nutGit">Backup toàn bộ GitHub</button>
+    <progress id="tienDo" value="0" max="1" class="an"></progress>
+  </div>
+
+  <!-- ===== TAB 3: CẤU HÌNH ===== -->
+  <div class="the an" id="t3">
+    <label>Thư mục lưu backup (local)</label>
+    <div id="tenThuMuc" class="ghi">Chưa chọn</div>
+    <button class="nut phu" id="nutThuMuc">Chọn thư mục…</button>
+
+    <label>Google OAuth Client ID</label>
+    <input type="text" id="cfgClient" placeholder="xxxx.apps.googleusercontent.com">
+    <div class="ghi">Loại "Web application", thêm địa chỉ trang này vào Authorized JavaScript origins. Bật Apps Script API + Drive API trong Cloud project; bật Apps Script API tại script.google.com/home/usersettings.</div>
+
+    <label>GitHub Personal Access Token</label>
+    <input type="password" id="cfgToken" placeholder="ghp_… hoặc github_pat_… (quyền đọc repo)">
+
+    <label><input type="checkbox" id="cfgFork"> Gồm cả repo fork</label>
+    <label><input type="checkbox" id="cfgLuuTru"> Gồm cả repo đã archive</label>
+    <label><input type="checkbox" id="cfgNho"> Ghi nhớ các tài khoản Google đã dùng (chỉ lưu email, trên trình duyệt này)</label>
+    <button class="nut" id="nutLuu">Lưu cấu hình</button>
+  </div>
+
+  <div id="nhatKy"></div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+// ===== TIỆN ÍCH CHUNG =====
+const $ = id => document.getElementById(id);
+function ghiNhatKy(noiDung, loai){
+  const d = document.createElement('div');
+  if(loai) d.className = loai;
+  d.textContent = new Date().toLocaleTimeString('vi-VN') + '  ' + noiDung;
+  $('nhatKy').appendChild(d);
+  $('nhatKy').scrollTop = 1e9;
+} // end function ghiNhatKy
+
+function layCauHinh(){
+  try { return JSON.parse(localStorage.getItem('backupCfg') || '{}'); } catch(e){ return {}; }
+} // end function layCauHinh
+
+function tenAnToan(ten){ return String(ten).replace(/[\\/:*?"<>|]/g,'_').trim(); }
+function nhanThoiGian(){ return new Date().toISOString().slice(0,19).replace(/[:T]/g,'-'); }
+
+// ===== LƯU THƯ MỤC LOCAL (IndexedDB giữ handle) =====
+function moKho(){
+  return new Promise((ok, loi) => {
+    const r = indexedDB.open('backupApp', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => loi(r.error);
+  });
+} // end function moKho
+
+async function docKho(khoa){
+  const db = await moKho();
+  return new Promise(ok => { const q = db.transaction('kv').objectStore('kv').get(khoa); q.onsuccess = () => ok(q.result); });
+} // end function docKho
+
+async function ghiKho(khoa, giaTri){
+  const db = await moKho();
+  return new Promise(ok => { const t = db.transaction('kv','readwrite'); t.objectStore('kv').put(giaTri, khoa); t.oncomplete = ok; });
+} // end function ghiKho
+
+async function layThuMuc(){
+  const h = await docKho('thuMuc');
+  if(!h) throw new Error('Chưa chọn thư mục lưu. Vào tab Cấu hình để chọn.');
+  if(await h.queryPermission({mode:'readwrite'}) !== 'granted'){
+    if(await h.requestPermission({mode:'readwrite'}) !== 'granted') throw new Error('Chưa cấp quyền ghi vào thư mục.');
+  }
+  return h;
+} // end function layThuMuc
+
+async function ghiFile(goc, duongDan, duLieu){
+  let thu = goc;
+  for(const ten of duongDan.slice(0,-1)) thu = await thu.getDirectoryHandle(tenAnToan(ten), {create:true});
+  const f = await thu.getFileHandle(tenAnToan(duongDan[duongDan.length-1]), {create:true});
+  const w = await f.createWritable();
+  await w.write(duLieu);
+  await w.close();
+} // end function ghiFile
+
+// ===== GOOGLE OAUTH (NHIỀU TÀI KHOẢN) =====
+const khoToken = {}; // email -> {t, han}; chỉ giữ trong bộ nhớ, không ghi ra đĩa
+let emailHienTai = '';
+
+function capNhatCauHinh(phan){
+  localStorage.setItem('backupCfg', JSON.stringify({...layCauHinh(), ...phan}));
+} // end function capNhatCauHinh
+
+function veThanhTaiKhoan(){
+  const ds = layCauHinh().taiKhoan || [], o = $('chonTK');
+  o.innerHTML = '';
+  if(!ds.length){ const x = document.createElement('option'); x.value = ''; x.textContent = '(chưa đăng nhập)'; o.appendChild(x); }
+  ds.forEach(e => { const x = document.createElement('option'); x.value = e; x.textContent = e; o.appendChild(x); });
+  if(emailHienTai) o.value = emailHienTai;
+} // end function veThanhTaiKhoan
+
+function layTokenGoogle(epChon, emailMuon){
+  return new Promise((ok, loi) => {
+    const dich = emailMuon || emailHienTai;
+    const kho = khoToken[dich];
+    if(!epChon && kho && Date.now() < kho.han) return ok(kho.t);
+    const cfg = layCauHinh();
+    if(!cfg.clientId) return loi(new Error('Chưa nhập Google Client ID ở tab Cấu hình.'));
+    if(!window.google) return loi(new Error('Chưa tải được thư viện Google, thử lại sau vài giây.'));
+    const c = google.accounts.oauth2.initTokenClient({
+      client_id: cfg.clientId,
+      scope: 'https://www.googleapis.com/auth/script.projects https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email',
+      login_hint: epChon ? undefined : (dich || undefined),
+      prompt: epChon ? 'select_account' : '',
+      error_callback: e => loi(new Error('Không mở được cửa sổ đăng nhập Google (' + (e.type || 'lỗi') + '). Hãy bấm lại.')),
+      callback: async r => {
+        if(r.error) return loi(new Error('Đăng nhập Google lỗi: ' + r.error));
+        try {
+          const u = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {headers:{Authorization:'Bearer ' + r.access_token}})).json();
+          emailHienTai = u.email;
+          khoToken[u.email] = {t: r.access_token, han: Date.now() + (r.expires_in - 60) * 1000};
+          const ds = new Set(layCauHinh().taiKhoan || []);
+          if(layCauHinh().nho !== false) ds.add(u.email);
+          capNhatCauHinh({taiKhoan: [...ds], tkHienTai: u.email});
+          veThanhTaiKhoan();
+          if(emailMuon && u.email !== emailMuon) return loi(new Error('Google đăng nhập ' + u.email + ' thay vì ' + emailMuon + '. Hãy đăng nhập sẵn account đó trong trình duyệt này.'));
+          ok(r.access_token);
+        } catch(e){ loi(e); }
+      }
+    });
+    c.requestAccessToken();
+  });
+} // end function layTokenGoogle
+
+async function doiTaiKhoan(){
+  try { await layTokenGoogle(true); ghiNhatKy('Đang dùng tài khoản: ' + emailHienTai, 'ok'); }
+  catch(e){ ghiNhatKy(e.message, 'loi'); }
+} // end function doiTaiKhoan
+
+function xoaTaiKhoan(){
+  const e = $('chonTK').value;
+  if(!e) return;
+  if(khoToken[e] && window.google) google.accounts.oauth2.revoke(khoToken[e].t, () => {});
+  delete khoToken[e];
+  const ds = (layCauHinh().taiKhoan || []).filter(x => x !== e);
+  emailHienTai = ds[0] || '';
+  capNhatCauHinh({taiKhoan: ds, tkHienTai: emailHienTai});
+  veThanhTaiKhoan();
+  ghiNhatKy('Đã xoá ' + e + ' khỏi danh sách và thu hồi quyền truy cập.');
+} // end function xoaTaiKhoan
+
+async function goiGoogle(url, loaiTraVe){
+  const t = await layTokenGoogle();
+  const r = await fetch(url, {headers:{Authorization:'Bearer ' + t}});
+  if(!r.ok) throw new Error('Google trả lỗi ' + r.status + ': ' + (await r.text()).slice(0,200));
+  return loaiTraVe === 'blob' ? r.blob() : r.json();
+} // end function goiGoogle
+
+// ===== TAB 1: BACKUP / RESTORE GAS =====
+const SO_BO = 10;
+let dsBo = [];
+
+async function backupMotProject(goc, id, idSheetNhap, thuMucGoc){
+  ghiNhatKy('Đọc project ' + id.slice(0,8) + '…');
+  const thongTin = await goiGoogle('https://script.googleapis.com/v1/projects/' + id);
+  const noiDung = await goiGoogle('https://script.googleapis.com/v1/projects/' + id + '/content');
+  const thuMuc = [thuMucGoc || 'GAS', tenAnToan(thongTin.title || id) + '_' + id.slice(0,8), nhanThoiGian()];
+  const duoi = {SERVER_JS:'.gs', HTML:'.html', JSON:'.json'};
+  for(const f of noiDung.files){
+    const ten = f.name + (duoi[f.type] || '');
+    await ghiFile(goc, [...thuMuc, ten], f.source);
+    ghiNhatKy('  đã lưu ' + ten);
+  }
+  const idSheet = idSheetNhap || thongTin.parentId;
+  if(idSheet){
+    const blob = await goiGoogle('https://www.googleapis.com/drive/v3/files/' + idSheet +
+      '/export?mimeType=' + encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'blob');
+    await ghiFile(goc, [...thuMuc, 'sheet.xlsx'], blob);
+    ghiNhatKy('  đã lưu sheet.xlsx');
+  } else ghiNhatKy('  project không gắn Sheet, bỏ qua bước Sheet.');
+  ghiNhatKy('Xong backup: ' + thuMuc.join('/'), 'ok');
+  return thongTin.title || id;
+} // end function backupMotProject
+
+async function capNhatGoogle(url, thanBody){
+  const t = await layTokenGoogle();
+  const r = await fetch(url, {method:'PUT', headers:{Authorization:'Bearer ' + t, 'Content-Type':'application/json'}, body: JSON.stringify(thanBody)});
+  if(!r.ok) throw new Error('Google trả lỗi ' + r.status + ': ' + (await r.text()).slice(0,200));
+  return r.json();
+} // end function capNhatGoogle
+
+// Đọc bản backup mới nhất của project trong thư mục GAS/ (bỏ qua sheet.xlsx)
+async function docBanBackup(goc, id){
+  let gas;
+  try { gas = await goc.getDirectoryHandle('GAS'); } catch(e){ throw new Error('Chưa có backup nào (không thấy thư mục GAS/).'); }
+  const hau = '_' + id.slice(0,8);
+  let thuMucDuAn = null;
+  for await (const [ten, h] of gas.entries()) if(h.kind === 'directory' && ten.endsWith(hau)) thuMucDuAn = h;
+  if(!thuMucDuAn) throw new Error('Chưa có backup nào của project này.');
+  const moc = [];
+  for await (const [ten, h] of thuMucDuAn.entries()) if(h.kind === 'directory') moc.push(ten);
+  if(!moc.length) throw new Error('Thư mục backup của project đang trống.');
+  moc.sort();
+  const nhan = moc[moc.length - 1];
+  const thu = await thuMucDuAn.getDirectoryHandle(nhan);
+  const kieu = {gs:'SERVER_JS', html:'HTML', json:'JSON'}, files = [];
+  for await (const [ten, h] of thu.entries()){
+    const m = h.kind === 'file' && ten.match(/^(.*)\.(gs|html|json)$/);
+    if(m) files.push({name: m[1], type: kieu[m[2]], source: await (await h.getFile()).text()});
+  }
+  return {nhan, files};
+} // end function docBanBackup
+
+async function khoiPhucMot(goc, b, hoi){
+  const nguon = await docBanBackup(goc, b.id);
+  if(!nguon.files.some(f => f.name === 'appsscript')) throw new Error('Bản backup thiếu appsscript.json, không khôi phục.');
+  ghiNhatKy('Bản nguồn: ' + nguon.nhan + ' (' + nguon.files.length + ' file)');
+  if(hoi && !confirm('Ghi đè TOÀN BỘ code trên server của "' + (b.ten || b.id) + '" bằng bản backup ' + nguon.nhan + '?\nBản hiện tại trên server sẽ được lưu dự phòng trước.')){
+    return ghiNhatKy('Đã huỷ restore.');
+  }
+  ghiNhatKy('Lưu dự phòng bản hiện tại trên server…');
+  await backupMotProject(goc, b.id, '', 'GAS_truoc_khoi_phuc');
+  await capNhatGoogle('https://script.googleapis.com/v1/projects/' + b.id + '/content', {files: nguon.files});
+  ghiNhatKy('Đã restore ' + (b.ten || b.id) + ' từ bản ' + nguon.nhan, 'ok');
+} // end function khoiPhucMot
+
+async function backupBo(goc, b){
+  const ten = await backupMotProject(goc, b.id, '');
+  if(!b.ten){ b.ten = ten; luuDsBo(); }
+} // end function backupBo
+
+// ----- Quản lý 10 bộ -----
+function napDsBo(){
+  const c = layCauHinh().bo || [];
+  dsBo = Array.from({length: SO_BO}, (_, i) => ({ten:'', id:'', email:'', ...(c[i] || {})}));
+} // end function napDsBo
+
+function luuDsBo(){ capNhatCauHinh({bo: dsBo}); } // end function luuDsBo
+
+function boHopLe(b){ return !!(b.id.trim() && b.email.trim()); } // end function boHopLe
+
+function khoaNut(khoa){ document.querySelectorAll('#t1 button').forEach(n => n.disabled = khoa); } // end function khoaNut
+
+async function dungTaiKhoan(email){
+  await layTokenGoogle(false, email);
+  emailHienTai = email;
+  veThanhTaiKhoan();
+} // end function dungTaiKhoan
+
+function veLuoiBo(){
+  const o = $('luoiBo');
+  o.innerHTML = '';
+  dsBo.forEach((b, i) => {
+    const d = document.createElement('div');
+    d.className = 'bo';
+    [['ten','Bộ ' + (i+1) + ' · Tên project'], ['id','Script (Project) ID'], ['email','Email Google']].forEach(([k, gt]) => {
+      const e = document.createElement('input');
+      e.type = 'text'; e.placeholder = gt; e.value = b[k];
+      e.oninput = () => { b[k] = e.value.trim(); luuDsBo(); };
+      d.appendChild(e);
+    });
+    [['Backup','bk','backup'], ['Restore','','restore']].forEach(([nhan, lop, kieu]) => {
+      const n = document.createElement('button');
+      n.textContent = nhan; n.className = lop;
+      n.onclick = () => chayMot(i, kieu);
+      d.appendChild(n);
+    });
+    o.appendChild(d);
+  });
+} // end function veLuoiBo
+
+async function chayMot(i, kieu){
+  const b = dsBo[i];
+  if(!boHopLe(b)) return ghiNhatKy('Bộ ' + (i+1) + ' chưa đủ thông tin (cần Project ID và Email).', 'loi');
+  khoaNut(true);
+  try {
+    const goc = await layThuMuc();
+    await dungTaiKhoan(b.email);
+    if(kieu === 'backup') await backupBo(goc, b); else await khoiPhucMot(goc, b, true);
+  } catch(e){ ghiNhatKy('Bộ ' + (i+1) + ': ' + e.message, 'loi'); }
+  khoaNut(false);
+  veLuoiBo();
+} // end function chayMot
+
+async function chayTatCa(kieu){
+  const ds = dsBo.filter(boHopLe);
+  if(!ds.length) return ghiNhatKy('Chưa có bộ nào đủ thông tin.', 'loi');
+  if(kieu === 'restore' && !confirm('Restore ' + ds.length + ' project: ghi đè code trên server bằng bản backup mới nhất trong thư mục local.\nBản hiện tại trên server được lưu dự phòng trước. Tiếp tục?')) return;
+  khoaNut(true);
+  try {
+    const goc = await layThuMuc();
+    const hong = new Set();
+    for(const e of new Set(ds.map(b => b.email))){
+      try { ghiNhatKy('Lấy quyền cho ' + e + '…'); await layTokenGoogle(false, e); }
+      catch(x){ hong.add(e); ghiNhatKy(e + ': ' + x.message, 'loi'); }
+    }
+    let thanhCong = 0;
+    for(const b of ds){
+      if(hong.has(b.email)){ ghiNhatKy('Bỏ qua ' + (b.ten || b.id) + ' (chưa có quyền ' + b.email + ')', 'loi'); continue; }
+      try {
+        await dungTaiKhoan(b.email);
+        if(kieu === 'backup') await backupBo(goc, b); else await khoiPhucMot(goc, b, false);
+        thanhCong++;
+      } catch(x){ ghiNhatKy((b.ten || b.id) + ': ' + x.message, 'loi'); }
+    }
+    ghiNhatKy('Xong ' + kieu + ' tất cả: ' + thanhCong + '/' + ds.length + ' bộ.', thanhCong === ds.length ? 'ok' : 'loi');
+  } catch(e){ ghiNhatKy(e.message, 'loi'); }
+  khoaNut(false);
+  veLuoiBo();
+} // end function chayTatCa
+
+// ===== TAB 2: BACKUP GITHUB =====
+async function backupGit(){
+  const cfg = layCauHinh();
+  if(!cfg.token) return ghiNhatKy('Chưa nhập GitHub token ở tab Cấu hình.', 'loi');
+  const dau = {Authorization:'Bearer ' + cfg.token, Accept:'application/vnd.github+json'};
+  $('nutGit').disabled = true;
+  try {
+    const goc = await layThuMuc();
+    ghiNhatKy('Lấy danh sách repo…');
+    let ds = [];
+    for(let trang = 1; ; trang++){
+      const r = await fetch('https://api.github.com/user/repos?per_page=100&affiliation=owner&page=' + trang, {headers:dau});
+      if(!r.ok) throw new Error('GitHub trả lỗi ' + r.status + ' (kiểm tra token).');
+      const lo = await r.json();
+      ds = ds.concat(lo);
+      if(lo.length < 100) break;
+    }
+    ds = ds.filter(r => (cfg.fork || !r.fork) && (cfg.luuTru || !r.archived));
+    ghiNhatKy('Có ' + ds.length + ' repo cần backup.');
+    const thanh = $('tienDo'); thanh.classList.remove('an'); thanh.max = ds.length; thanh.value = 0;
+    const nhan = nhanThoiGian();
+    let loi = 0;
+    for(const repo of ds){
+      try {
+        const r = await fetch('https://api.github.com/repos/' + repo.full_name + '/zipball', {headers:dau});
+        if(!r.ok) throw new Error('mã ' + r.status);
+        await ghiFile(goc, ['GitHub', nhan, repo.name + '.zip'], await r.blob());
+        ghiNhatKy('  ✓ ' + repo.full_name);
+      } catch(e){ loi++; ghiNhatKy('  ✗ ' + repo.full_name + ': ' + e.message, 'loi'); }
+      thanh.value++;
+    }
+    ghiNhatKy('Xong backup GitHub: ' + (ds.length - loi) + '/' + ds.length + ' repo → GitHub/' + nhan, loi ? 'loi' : 'ok');
+  } catch(e){ ghiNhatKy(e.message, 'loi'); }
+  $('nutGit').disabled = false;
+} // end function backupGit
+
+// ===== TAB 3: CẤU HÌNH =====
+function napCauHinh(){
+  const c = layCauHinh();
+  $('cfgClient').value = c.clientId || '';
+  $('cfgToken').value = c.token || '';
+  $('cfgFork').checked = !!c.fork;
+  $('cfgLuuTru').checked = !!c.luuTru;
+  $('cfgNho').checked = c.nho !== false;
+  docKho('thuMuc').then(h => { if(h) $('tenThuMuc').textContent = '📁 ' + h.name; });
+} // end function napCauHinh
+
+function luuCauHinh(){
+  capNhatCauHinh({
+    clientId: $('cfgClient').value.trim(), token: $('cfgToken').value.trim(),
+    fork: $('cfgFork').checked, luuTru: $('cfgLuuTru').checked, nho: $('cfgNho').checked
+  });
+  if(!$('cfgNho').checked){ capNhatCauHinh({taiKhoan: [], tkHienTai: ''}); emailHienTai = ''; veThanhTaiKhoan(); }
+  ghiNhatKy('Đã lưu cấu hình.', 'ok');
+} // end function luuCauHinh
+
+async function chonThuMuc(){
+  try {
+    const h = await window.showDirectoryPicker({mode:'readwrite'});
+    await ghiKho('thuMuc', h);
+    $('tenThuMuc').textContent = '📁 ' + h.name;
+    ghiNhatKy('Đã chọn thư mục: ' + h.name, 'ok');
+  } catch(e){ /* người dùng huỷ */ }
+} // end function chonThuMuc
+
+// ===== KHỞI TẠO =====
+document.querySelectorAll('.tab').forEach(n => n.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === n));
+  ['t1','t2','t3'].forEach(t => $(t).classList.toggle('an', t !== n.dataset.t));
+});
+$('nutGit').onclick = backupGit;
+$('nutLuu').onclick = luuCauHinh;
+$('nutThuMuc').onclick = chonThuMuc;
+if(!window.showDirectoryPicker) ghiNhatKy('Trình duyệt chưa hỗ trợ chọn thư mục. Hãy dùng Chrome hoặc Edge.', 'loi');
+$('nutDoiTK').onclick = doiTaiKhoan;
+$('nutXoaTK').onclick = xoaTaiKhoan;
+$('chonTK').onchange = () => { emailHienTai = $('chonTK').value; capNhatCauHinh({tkHienTai: emailHienTai}); };
+emailHienTai = layCauHinh().tkHienTai || '';
+veThanhTaiKhoan();
+napDsBo();
+veLuoiBo();
+$('nutBackupAll').onclick = () => chayTatCa('backup');
+$('nutRestoreAll').onclick = () => chayTatCa('restore');
+napCauHinh();
+</script>
+</body>
+</html>
