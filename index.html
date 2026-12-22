@@ -88,6 +88,7 @@
 </div>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 // ===== TIỆN ÍCH CHUNG =====
 const $ = id => document.getElementById(id);
@@ -371,6 +372,27 @@ async function chayTatCa(kieu){
 } // end function chayTatCa
 
 // ===== TAB 2: BACKUP GITHUB =====
+// Không dùng /zipball: nó chuyển hướng sang codeload.github.com, nơi trình duyệt chặn (CORS).
+// Thay vào đó lấy từng file qua api.github.com rồi tự nén thành .zip.
+async function taiZipRepo(repo, dau){
+  const api = 'https://api.github.com/repos/' + repo.full_name;
+  const r = await fetch(api + '/git/trees/' + encodeURIComponent(repo.default_branch) + '?recursive=1', {headers:dau});
+  if(r.status === 409) throw new Error('repo rỗng, chưa có commit');
+  if(!r.ok) throw new Error('mã ' + r.status);
+  const cay = await r.json();
+  if(cay.truncated) throw new Error('repo quá lớn, GitHub không trả đủ danh sách file (hãy dùng git clone)');
+  const ds = cay.tree.filter(f => f.type === 'blob'); // bỏ qua thư mục và submodule
+  const zip = new JSZip();
+  for(let i = 0; i < ds.length; i += 6){ // tải 6 file một lượt
+    await Promise.all(ds.slice(i, i + 6).map(async f => {
+      const x = await fetch(f.url, {headers:{...dau, Accept:'application/vnd.github.raw+json'}});
+      if(!x.ok) throw new Error(f.path + ': mã ' + x.status);
+      zip.file(f.path, await x.arrayBuffer());
+    }));
+  }
+  return zip.generateAsync({type:'blob', compression:'DEFLATE'});
+} // end function taiZipRepo
+
 async function backupGit(){
   const cfg = layCauHinh();
   if(!cfg.token) return ghiNhatKy('Chưa nhập GitHub token ở tab Cấu hình.', 'loi');
@@ -394,9 +416,7 @@ async function backupGit(){
     let loi = 0;
     for(const repo of ds){
       try {
-        const r = await fetch('https://api.github.com/repos/' + repo.full_name + '/zipball', {headers:dau});
-        if(!r.ok) throw new Error('mã ' + r.status);
-        await ghiFile(goc, ['GitHub', nhan, repo.name + '.zip'], await r.blob());
+        await ghiFile(goc, ['GitHub', nhan, repo.name + '.zip'], await taiZipRepo(repo, dau));
         ghiNhatKy('  ✓ ' + repo.full_name);
       } catch(e){ loi++; ghiNhatKy('  ✗ ' + repo.full_name + ': ' + e.message, 'loi'); }
       thanh.value++;
